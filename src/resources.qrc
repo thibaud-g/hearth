@@ -2,6 +2,12 @@
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
         <file alias="SetupDialog.qml">SetupDialog.qml</file>
+        <file alias="WowStyle.qml">WowStyle.qml</file>
+        <file alias="WowFrame.qml">WowFrame.qml</file>
+        <file alias="WowBar.qml">WowBar.qml</file>
+        <file alias="WowButton.qml">WowButton.qml</file>
+        <file alias="GearSlot.qml">GearSlot.qml</file>
+        <file alias="ItemTooltip.qml">ItemTooltip.qml</file>
         <file alias="i18n/en.json">i18n/en.json</file>
     </qresource>
 </RCC>

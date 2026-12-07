@@ -1,6 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <rect width="64" height="64" rx="14" fill="#FFD60A"/>
-  <ellipse cx="32" cy="34" rx="17" ry="19" fill="#1c1c20"/>
-  <path d="M32 21 L40 34 L32 47 L24 34 Z" fill="#3fc7eb"/>
-  <path d="M32 27 L36 34 L32 41 L28 34 Z" fill="#ffffff" opacity="0.85"/>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a1f14"/>
+      <stop offset="1" stop-color="#0d0a07"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe58a"/>
+      <stop offset="1" stop-color="#b8862e"/>
+    </linearGradient>
+    <linearGradient id="stone" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8fe3ff"/>
+      <stop offset="1" stop-color="#2c58c8"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="10" fill="url(#bg)" stroke="url(#gold)" stroke-width="3"/>
+  <ellipse cx="32" cy="33" rx="15" ry="18" fill="#3b3a40" stroke="url(#gold)" stroke-width="2"/>
+  <path d="M32 20 L40 33 L32 46 L24 33 Z" fill="url(#stone)"/>
+  <path d="M32 26 L36 33 L32 40 L28 33 Z" fill="#ffffff" opacity="0.8"/>
 </svg>

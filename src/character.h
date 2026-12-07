@@ -27,6 +27,10 @@ QVariantMap summarize(const QJsonObject &profile, const QJsonObject &equipment,
                       const QJsonObject &professions, const QJsonObject &media,
                       const QHash<int, QString> &itemIcons);
 
+// An in-game style tooltip for one equipped item: a list of
+// {left, right, color} lines. Level requirements above `characterLevel` are red.
+QVariantList tooltipLines(const QJsonObject &item, int characterLevel);
+
 // Item ids whose icons are not yet known, for the backend to fetch.
 QList<int> itemIds(const QJsonObject &equipment);
 

@@ -53,7 +53,77 @@ QList<int> itemIds(const QJsonObject &equipment) {
     return ids;
 }
 
-static QVariantList summarizeEquipment(const QJsonObject &equipment, const QHash<int, QString> &icons) {
+static QString rgb(const QJsonObject &color, const QString &fallback) {
+    if (color.isEmpty())
+        return fallback;
+    return QString("#%1%2%3").arg(color.value("r").toInt(), 2, 16, QLatin1Char('0'))
+        .arg(color.value("g").toInt(), 2, 16, QLatin1Char('0'))
+        .arg(color.value("b").toInt(), 2, 16, QLatin1Char('0'));
+}
+
+static QVariantMap line(const QString &left, const QString &color = "#ffffff", const QString &right = {}) {
+    return {{"left", left}, {"right", right}, {"color", color}};
+}
+
+// The lines of an in-game item tooltip, in the game's order and colors, from
+// the fields Blizzard includes with each equipped item. The name and sell
+// price are drawn separately.
+QVariantList tooltipLines(const QJsonObject &item, int characterLevel) {
+    static const QString white = "#ffffff", green = "#1eff00", red = "#ff2020", gold = "#ffd100";
+    QVariantList lines;
+    if (const QString binding = item.value("binding").toObject().value("name").toString(); !binding.isEmpty())
+        lines.append(line(binding));
+    const QString inventory = item.value("inventory_type").toObject().value("name").toString();
+    const bool hideSubclass = item.value("is_subclass_hidden").toBool();
+    const QString subclass = hideSubclass ? QString() : item.value("item_subclass").toObject().value("name").toString();
+    if (!inventory.isEmpty() || !subclass.isEmpty())
+        lines.append(line(inventory, white, subclass));
+
+    const QJsonObject weapon = item.value("weapon").toObject();
+    if (!weapon.isEmpty()) {
+        lines.append(line(weapon.value("damage").toObject().value("display_string").toString(), white,
+                          weapon.value("attack_speed").toObject().value("display_string").toString()));
+        if (const QString dps = weapon.value("dps").toObject().value("display_string").toString(); !dps.isEmpty())
+            lines.append(line(dps));
+    }
+    if (const QString armor = item.value("armor").toObject().value("display").toObject().value("display_string").toString();
+        !armor.isEmpty())
+        lines.append(line(armor));
+
+    // Base stats first, then enchants, then the green equip bonuses, as in game.
+    QVariantList bonuses;
+    for (const auto &value : item.value("stats").toArray()) {
+        const QJsonObject stat = value.toObject();
+        const QJsonObject display = stat.value("display").toObject();
+        const QVariantMap entry = line(display.value("display_string").toString(),
+                                       rgb(display.value("color").toObject(), white));
+        if (stat.value("is_equip_bonus").toBool())
+            bonuses.append(entry);
+        else
+            lines.append(entry);
+    }
+    for (const auto &value : item.value("enchantments").toArray())
+        lines.append(line(value.toObject().value("display_string").toString(), green));
+
+    if (const QString durability = item.value("durability").toObject().value("display_string").toString(); !durability.isEmpty())
+        lines.append(line(durability));
+    const QJsonObject requirements = item.value("requirements").toObject();
+    if (const QString classes = requirements.value("playable_classes").toObject().value("display_string").toString();
+        !classes.isEmpty())
+        lines.append(line(classes));
+    if (const QJsonObject level = requirements.value("level").toObject(); !level.isEmpty())
+        lines.append(line(level.value("display_string").toString(),
+                          level.value("value").toInt() > characterLevel ? red : white));
+
+    lines.append(bonuses);
+    for (const auto &value : item.value("spells").toArray())
+        lines.append(line(value.toObject().value("description").toString(), green));
+    if (const QString description = item.value("description").toString(); !description.isEmpty())
+        lines.append(line("\"" + description + "\"", gold));
+    return lines;
+}
+
+static QVariantList summarizeEquipment(const QJsonObject &equipment, const QHash<int, QString> &icons, int level) {
     QVariantList items;
     for (const auto &value : equipment.value("equipped_items").toArray()) {
         const QJsonObject item = value.toObject();
@@ -64,6 +134,9 @@ static QVariantList summarizeEquipment(const QJsonObject &equipment, const QHash
             subclass.clear();
         QVariantMap entry{
             {"slot", item.value("slot").toObject().value("name").toString()},
+            {"slotType", item.value("slot").toObject().value("type").toString()},
+            {"sellPrice", item.value("sell_price").toObject().value("value").toInt()},
+            {"tooltip", tooltipLines(item, level)},
             {"name", item.value("name").toString()},
             {"quality", item.value("quality").toObject().value("name").toString()},
             {"color", qualityColor(quality)},
@@ -122,7 +195,7 @@ QVariantMap summarize(const QJsonObject &profile, const QJsonObject &equipment,
         {"avatar", asset(media, "avatar")},
         {"portrait", asset(media, "main-raw")},
         {"lastLogin", lastLogin > 0 ? QDateTime::fromMSecsSinceEpoch(lastLogin) : QDateTime()},
-        {"equipment", summarizeEquipment(equipment, itemIcons)},
+        {"equipment", summarizeEquipment(equipment, itemIcons, level)},
         {"professions", summarizeProfessions(professions)},
     };
 }

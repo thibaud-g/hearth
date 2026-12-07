@@ -1,5 +1,6 @@
 // hearth — keeps an eye on your WoW: Forever character from the desktop.
 
+#include <QFont>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
@@ -22,6 +23,11 @@ int main(int argc, char *argv[]) {
     app.setWindowIcon(QIcon::fromTheme("hearth"));
 
     QQuickStyle::setStyle("Material");
+
+    // A serif face everywhere, plain Text included, for the game's look.
+    QFont font("Noto Serif");
+    font.setStyleHint(QFont::Serif);
+    app.setFont(font);
 
     // Installed before anything is translated, and every qsTr() binding is
     // re-evaluated when the Omarchy language changes.

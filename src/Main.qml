@@ -5,22 +5,25 @@ import QtQuick.Layouts
 
 ApplicationWindow {
     id: win
-    width: 1000
-    height: 700
-    minimumWidth: 720
-    minimumHeight: 520
+    width: 1140
+    height: 800
+    minimumWidth: 1000
+    minimumHeight: 700
     visible: true
     title: "Hearth"
-    color: "#0e0e10"
+    color: wow.backgroundBottom
+    font.family: wow.serif
 
+    // The game's gold replaces the desktop accent: the look is the point here.
     Material.theme: Material.Dark
-    Material.accent: theme.accent
-    Material.roundedScale: theme.radius
+    Material.accent: wow.gold
+    Material.roundedScale: Material.ExtraSmallScale
+
+    WowStyle { id: wow }
 
     property bool helpVisible: false
     readonly property var c: backend.character
     readonly property bool hasCharacter: c.name !== undefined && c.name !== ""
-    readonly property int smallRadius: Math.min(4, theme.radius)
 
     // Single-key shortcuts are off while the setup window is open, so typing
     // a name with a Q or an R in it does not quit or refresh.
@@ -62,7 +65,45 @@ ApplicationWindow {
     property int clock: 0
     Timer { interval: 30000; running: true; repeat: true; onTriggered: win.clock++ }
 
+    function itemIn(slotType) {
+        const gear = c.equipment || []
+        for (let i = 0; i < gear.length; i++)
+            if (gear[i].slotType === slotType) return gear[i]
+        return null
+    }
+
+    readonly property var slotNames: ({
+        "HEAD": qsTr("Head"), "NECK": qsTr("Neck"), "SHOULDER": qsTr("Shoulders"), "BACK": qsTr("Back"),
+        "CHEST": qsTr("Chest"), "SHIRT": qsTr("Shirt"), "TABARD": qsTr("Tabard"), "WRIST": qsTr("Wrist"),
+        "HANDS": qsTr("Hands"), "WAIST": qsTr("Waist"), "LEGS": qsTr("Legs"), "FEET": qsTr("Feet"),
+        "FINGER_1": qsTr("Ring"), "FINGER_2": qsTr("Ring"), "TRINKET_1": qsTr("Trinket"), "TRINKET_2": qsTr("Trinket"),
+        "MAIN_HAND": qsTr("Main Hand"), "OFF_HAND": qsTr("Off Hand"), "RANGED": qsTr("Ranged")
+    })
+
+    // The tooltip follows whichever slot the pointer is over.
+    // Its position is a binding on its own size, which is only known once the
+    // lines are laid out: to the right of the slot, or the left if there is no
+    // room, and kept inside the window.
+    function showTooltip(item, anchor) {
+        tooltip.anchorItem = anchor
+        tooltip.item = item
+    }
+    function hideTooltip(item) {
+        if (tooltip.item === item) {
+            tooltip.item = null
+            tooltip.anchorItem = null
+        }
+    }
+
+    background: Rectangle {
+        gradient: Gradient {
+            GradientStop { position: 0; color: wow.backgroundTop }
+            GradientStop { position: 1; color: wow.backgroundBottom }
+        }
+    }
+
     Item {
+        id: content
         anchors.fill: parent
         LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
         LayoutMirroring.childrenInherit: true
@@ -70,22 +111,28 @@ ApplicationWindow {
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 20
-            spacing: 16
+            spacing: 18
 
-            // Status line: when the data is from, and anything that went wrong.
+            // Title, sync status and the menu.
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 10
+                spacing: 12
 
-                Label {
+                Text {
                     text: "Hearth"
-                    font.pixelSize: 20
+                    color: wow.gold
+                    font.family: wow.display
+                    font.pixelSize: 26
                     font.bold: true
-                    color: theme.accent
+                    font.letterSpacing: 3
+                    font.capitalization: Font.AllUppercase
+                    style: Text.Outline
+                    styleColor: "#000000"
                 }
                 Item { Layout.fillWidth: true }
-                Label {
-                    opacity: 0.6
+                Text {
+                    color: wow.textDim
+                    font.pixelSize: 13
                     text: {
                         win.clock
                         if (backend.loading) return qsTr("Updating…")
@@ -98,28 +145,55 @@ ApplicationWindow {
                 BusyIndicator { running: backend.loading; visible: running; implicitWidth: 28; implicitHeight: 28 }
                 Button {
                     id: menuButton
-                    text: "☰"
-                    flat: true
-                    font.pixelSize: 18
-                    implicitWidth: 44
+                    implicitWidth: 38
+                    implicitHeight: 34
+                    hoverEnabled: true
                     onClicked: mainMenu.open()
+                    contentItem: Text {
+                        text: "☰"
+                        color: wow.gold
+                        font.pixelSize: 18
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                    background: Rectangle {
+                        radius: 3
+                        color: menuButton.hovered ? "#2a2015" : "#140f0a"
+                        border.color: wow.goldTrim
+                    }
 
                     Menu {
                         id: mainMenu
                         objectName: "mainMenu"
-                        y: menuButton.height
+                        y: menuButton.height + 4
                         x: menuButton.width - width
                         background: Rectangle {
-                            implicitWidth: 220
-                            color: "#1c1c20"
-                            border.color: "#2a2a30"
-                            radius: Math.min(4, theme.radius)
+                            implicitWidth: 230
+                            color: "#f0120d08"
+                            border.color: wow.goldTrim
+                            radius: 3
                         }
-                        MenuItem { text: qsTr("Change character…"); enabled: backend.configured; onTriggered: win.changeCharacter() }
-                        MenuItem { text: qsTr("Refresh"); enabled: backend.configured && !backend.loading; onTriggered: backend.refresh() }
-                        MenuSeparator {}
-                        MenuItem { text: qsTr("Keyboard shortcuts"); onTriggered: win.helpVisible = true }
-                        MenuItem { text: qsTr("Quit"); onTriggered: Qt.quit() }
+                        delegate: MenuItem {
+                            id: menuItem
+                            contentItem: Text {
+                                text: menuItem.text
+                                color: menuItem.enabled ? (menuItem.highlighted ? wow.gold : wow.text) : wow.textDim
+                                font.family: wow.serif
+                                font.pixelSize: 14
+                                leftPadding: 6
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            background: Rectangle {
+                                color: menuItem.highlighted ? "#2c2114" : "transparent"
+                            }
+                        }
+                        Action { text: qsTr("Change character…"); enabled: backend.configured; onTriggered: win.changeCharacter() }
+                        Action { text: qsTr("Refresh"); enabled: backend.configured && !backend.loading; onTriggered: backend.refresh() }
+                        MenuSeparator {
+                            contentItem: Rectangle { implicitHeight: 1; color: wow.goldDark }
+                        }
+                        Action { text: qsTr("Keyboard shortcuts"); onTriggered: win.helpVisible = true }
+                        Action { text: qsTr("Quit"); onTriggered: Qt.quit() }
                     }
                 }
             }
@@ -127,26 +201,29 @@ ApplicationWindow {
             Rectangle {
                 Layout.fillWidth: true
                 visible: backend.error !== "" && backend.configured
-                color: "#3a1d1d"
-                radius: win.smallRadius
+                color: "#2a0d0a"
+                border.color: "#7a2a1e"
+                radius: 3
                 implicitHeight: errorText.implicitHeight + 20
-                Label {
+                Text {
                     id: errorText
                     anchors.fill: parent
                     anchors.margins: 10
                     wrapMode: Text.Wrap
                     text: backend.error
-                    color: "#ffb4ab"
+                    color: wow.danger
+                    font.pixelSize: 13
                 }
             }
 
-            Label {
+            Text {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 visible: !win.hasCharacter && backend.error === "" && backend.configured
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
-                opacity: 0.6
+                color: wow.textDim
+                font.pixelSize: 16
                 text: qsTr("Loading your character…")
             }
 
@@ -154,232 +231,246 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 visible: win.hasCharacter
-                spacing: 16
+                spacing: 18
 
-                // Character card: who, how far along, and the professions.
-                Rectangle {
-                    Layout.preferredWidth: 340
+                // The character sheet: gear around the character.
+                WowFrame {
+                    Layout.fillWidth: true
                     Layout.fillHeight: true
-                    color: "#16161a"
-                    radius: theme.radius
-                    clip: true
+                    title: qsTr("Character")
+                    padding: 22
 
+                    // The character's render stands behind the slots.
                     Image {
+                        id: render
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.bottom: weapons.top
+                        anchors.top: nameplate.bottom
+                        anchors.bottomMargin: 6
+                        width: parent.width * 0.5
+                        fillMode: Image.PreserveAspectFit
+                        verticalAlignment: Image.AlignBottom
+                        // Blizzard's render frames the character small in a 1600x1200
+                        // canvas; this keeps the character and a margin for larger races.
+                        sourceClipRect: Qt.rect(450, 250, 700, 800)
+                        source: c.portrait || ""
+                        asynchronous: true
+                        opacity: 0.9
+                    }
+                    Column {
+                        id: nameplate
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        spacing: 2
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: (c.name || "") + " " + (c.surname || "")
+                            color: wow.gold
+                            font.family: wow.display
+                            font.pixelSize: 26
+                            font.bold: true
+                            style: Text.Outline
+                            styleColor: "#000000"
+                        }
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            textFormat: Text.StyledText
+                            text: qsTr("Level %1 %2 <font color='%3'>%4</font>")
+                                .arg(c.level || 0).arg(c.race || "").arg(c.classColor || "#ffffff").arg(c.className || "")
+                            color: wow.text
+                            font.pixelSize: 15
+                            style: Text.Outline
+                            styleColor: "#000000"
+                        }
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: [c.ruleset, c.faction].filter(x => !!x).join(" · ")
+                            color: c.faction === "Horde" ? "#e0453a" : c.faction === "Alliance" ? "#4a8ef0" : wow.textDim
+                            font.pixelSize: 13
+                        }
+                    }
+
+                    Column {
+                        id: leftSlots
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.verticalCenterOffset: -20
+                        spacing: 8
+                        Repeater {
+                            model: ["HEAD", "NECK", "SHOULDER", "BACK", "CHEST", "SHIRT", "TABARD", "WRIST"]
+                            delegate: GearSlot {
+                                required property string modelData
+                                width: 250
+                                item: win.itemIn(modelData)
+                                slotName: win.slotNames[modelData]
+                            }
+                        }
+                    }
+
+                    Column {
+                        id: rightSlots
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.verticalCenterOffset: -20
+                        spacing: 8
+                        Repeater {
+                            model: ["HANDS", "WAIST", "LEGS", "FEET", "FINGER_1", "FINGER_2", "TRINKET_1", "TRINKET_2"]
+                            delegate: GearSlot {
+                                required property string modelData
+                                width: 250
+                                nameOnLeft: true
+                                item: win.itemIn(modelData)
+                                slotName: win.slotNames[modelData]
+                            }
+                        }
+                    }
+
+                    Row {
+                        id: weapons
                         anchors.horizontalCenter: parent.horizontalCenter
                         anchors.bottom: parent.bottom
-                        height: parent.height * 0.75
-                        fillMode: Image.PreserveAspectFit
-                        source: c.portrait || ""
-                        opacity: 0.16
-                        asynchronous: true
+                        spacing: 14
+                        Repeater {
+                            model: ["MAIN_HAND", "OFF_HAND", "RANGED"]
+                            delegate: Column {
+                                required property string modelData
+                                spacing: 4
+                                readonly property var gear: win.itemIn(modelData)
+                                GearSlot {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    showName: false
+                                    item: parent.gear
+                                    slotName: win.slotNames[modelData]
+                                }
+                                Text {
+                                    width: 110
+                                    horizontalAlignment: Text.AlignHCenter
+                                    elide: Text.ElideRight
+                                    text: parent.gear ? parent.gear.name : win.slotNames[modelData]
+                                    color: parent.gear ? parent.gear.color : wow.textDim
+                                    opacity: parent.gear ? 1 : 0.6
+                                    font.pixelSize: 11
+                                    style: Text.Outline
+                                    styleColor: "#000000"
+                                }
+                            }
+                        }
                     }
+                }
+
+                // Professions, as the game's skill list.
+                WowFrame {
+                    Layout.preferredWidth: 290
+                    Layout.fillHeight: true
+                    title: qsTr("Skills")
 
                     ColumnLayout {
                         anchors.fill: parent
-                        anchors.margins: 20
-                        spacing: 14
-
-                        RowLayout {
-                            spacing: 14
-                            Rectangle {
-                                implicitWidth: 72
-                                implicitHeight: 72
-                                radius: win.smallRadius
-                                color: "#222"
-                                border.color: theme.accent
-                                border.width: 2
-                                Image {
-                                    anchors.fill: parent
-                                    anchors.margins: 2
-                                    source: c.avatar || ""
-                                    fillMode: Image.PreserveAspectCrop
-                                    asynchronous: true
-                                }
-                            }
-                            ColumnLayout {
-                                spacing: 2
-                                Label {
-                                    text: (c.name || "") + " " + (c.surname || "")
-                                    font.pixelSize: 22
-                                    font.bold: true
-                                }
-                                Label {
-                                    text: qsTr("%1 %2").arg(c.race || "").arg(c.className || "")
-                                    color: c.classColor || Material.foreground
-                                }
-                                Label {
-                                    text: [c.ruleset, c.faction].filter(x => !!x).join(" · ")
-                                    opacity: 0.6
-                                }
-                            }
-                        }
-
-                        // Level and progress to the next one.
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 6
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Label {
-                                    text: qsTr("Level %1").arg(c.level || 0)
-                                    font.pixelSize: 18
-                                    font.bold: true
-                                }
-                                Item { Layout.fillWidth: true }
-                                Label {
-                                    visible: c.experienceToLevel > 0
-                                    opacity: 0.7
-                                    text: {
-                                        translator.language
-                                        return qsTr("%1%").arg(Math.floor(100 * c.experience / c.experienceToLevel))
-                                    }
-                                }
-                            }
-                            ProgressBar {
-                                Layout.fillWidth: true
-                                visible: c.experienceToLevel > 0
-                                from: 0
-                                to: c.experienceToLevel || 1
-                                value: c.experience || 0
-                            }
-                            Label {
-                                opacity: 0.6
-                                text: {
-                                    translator.language
-                                    if (!(c.experienceToLevel > 0)) return qsTr("Max level")
-                                    return qsTr("%1 / %2 XP · %3 to level %4")
-                                        .arg(win.formatNumber(c.experience))
-                                        .arg(win.formatNumber(c.experienceToLevel))
-                                        .arg(win.formatNumber(c.experienceToLevel - c.experience))
-                                        .arg(c.level + 1)
-                                }
-                            }
-                        }
-
-                        Label {
-                            Layout.topMargin: 8
-                            text: qsTr("Professions")
-                            font.bold: true
-                            font.pixelSize: 15
-                        }
+                        spacing: 10
 
                         Repeater {
-                            model: c.professions || []
+                            model: [
+                                { label: qsTr("Professions"), primary: true },
+                                { label: qsTr("Secondary Skills"), primary: false }
+                            ]
                             delegate: ColumnLayout {
                                 required property var modelData
+                                readonly property var skills: (c.professions || []).filter(p => p.primary === modelData.primary)
                                 Layout.fillWidth: true
-                                spacing: 4
-                                RowLayout {
-                                    Layout.fillWidth: true
-                                    Label { text: modelData.name }
-                                    Item { Layout.fillWidth: true }
-                                    Label {
-                                        text: qsTr("%1 / %2").arg(modelData.skill).arg(modelData.max)
-                                        color: modelData.skill >= modelData.max ? theme.accent : Material.foreground
-                                        opacity: modelData.skill >= modelData.max ? 1 : 0.7
-                                    }
+                                spacing: 8
+                                visible: skills.length > 0
+
+                                Text {
+                                    Layout.topMargin: 4
+                                    text: modelData.label
+                                    color: wow.gold
+                                    font.pixelSize: 14
+                                    font.bold: true
                                 }
-                                ProgressBar {
-                                    Layout.fillWidth: true
-                                    from: 0
-                                    to: modelData.max || 1
-                                    value: modelData.skill
+                                Rectangle { Layout.fillWidth: true; height: 1; color: wow.goldDark }
+
+                                Repeater {
+                                    model: skills
+                                    delegate: ColumnLayout {
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        spacing: 3
+                                        Text {
+                                            text: modelData.name
+                                            color: wow.text
+                                            font.pixelSize: 13
+                                        }
+                                        WowBar {
+                                            Layout.fillWidth: true
+                                            implicitHeight: 18
+                                            fill: modelData.skill >= modelData.max ? "#3a9a2a" : wow.skill
+                                            fillTop: modelData.skill >= modelData.max ? "#6ad04a" : wow.skillTop
+                                            value: modelData.skill
+                                            to: modelData.max
+                                            fontSize: 11
+                                            text: qsTr("%1 / %2").arg(modelData.skill).arg(modelData.max)
+                                        }
+                                    }
                                 }
                             }
                         }
 
-                        Label {
+                        Text {
                             visible: (c.professions || []).length === 0
-                            opacity: 0.6
+                            color: wow.textDim
                             text: qsTr("No professions learned")
                         }
 
                         Item { Layout.fillHeight: true }
-                    }
-                }
 
-                // Gear, one row per slot, names in their quality color.
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    color: "#16161a"
-                    radius: theme.radius
-                    clip: true
-
-                    ColumnLayout {
-                        anchors.fill: parent
-                        anchors.margins: 20
-                        spacing: 10
-
-                        Label {
-                            text: qsTr("Equipment")
-                            font.bold: true
-                            font.pixelSize: 15
-                        }
-
-                        GridView {
-                            id: gear
+                        Text {
                             Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            clip: true
-                            model: c.equipment || []
-                            cellWidth: width >= 560 ? width / 2 : width
-                            cellHeight: 56
-                            boundsBehavior: Flickable.StopAtBounds
-                            ScrollBar.vertical: ScrollBar {}
-
-                            delegate: Item {
-                                required property var modelData
-                                width: gear.cellWidth
-                                height: gear.cellHeight
-
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.rightMargin: 10
-                                    spacing: 10
-
-                                    Rectangle {
-                                        implicitWidth: 40
-                                        implicitHeight: 40
-                                        radius: win.smallRadius
-                                        color: "#222"
-                                        border.color: modelData.color
-                                        border.width: 1
-                                        Image {
-                                            anchors.fill: parent
-                                            anchors.margins: 1
-                                            source: modelData.icon || ""
-                                            fillMode: Image.PreserveAspectCrop
-                                            asynchronous: true
-                                        }
-                                    }
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 1
-                                        Label {
-                                            Layout.fillWidth: true
-                                            text: modelData.name
-                                            color: modelData.color
-                                            elide: Text.ElideRight
-                                        }
-                                        Label {
-                                            Layout.fillWidth: true
-                                            opacity: 0.55
-                                            font.pixelSize: 12
-                                            elide: Text.ElideRight
-                                            text: {
-                                                const parts = [modelData.slot]
-                                                if (modelData.kind) parts.push(modelData.kind)
-                                                if (modelData.armor > 0) parts.push(qsTr("%1 armor").arg(modelData.armor))
-                                                return parts.join(" · ")
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                            wrapMode: Text.Wrap
+                            color: wow.textDim
+                            font.pixelSize: 11
+                            font.italic: true
+                            text: qsTr("Hover an item to inspect it.")
                         }
                     }
                 }
+            }
+
+            // The experience bar runs across the bottom, as in game.
+            WowBar {
+                Layout.fillWidth: true
+                visible: win.hasCharacter
+                implicitHeight: 22
+                ticks: 20
+                value: c.experience || 0
+                to: c.experienceToLevel > 0 ? c.experienceToLevel : 1
+                text: {
+                    translator.language
+                    if (!(c.experienceToLevel > 0)) return qsTr("Level %1 · Max level").arg(c.level || 0)
+                    return qsTr("Level %1 · XP %2 / %3 (%4%) · %5 to level %6")
+                        .arg(c.level)
+                        .arg(win.formatNumber(c.experience))
+                        .arg(win.formatNumber(c.experienceToLevel))
+                        .arg(Math.floor(100 * c.experience / c.experienceToLevel))
+                        .arg(win.formatNumber(c.experienceToLevel - c.experience))
+                        .arg(c.level + 1)
+                }
+            }
+        }
+
+        ItemTooltip {
+            id: tooltip
+            property Item anchorItem: null
+            item: null
+            z: 10
+            x: {
+                if (!anchorItem) return 0
+                const right = anchorItem.mapToItem(content, anchorItem.width + 12, 0).x
+                return right + width <= content.width - 8 ? right
+                     : Math.max(8, anchorItem.mapToItem(content, -width - 12, 0).x)
+            }
+            y: {
+                if (!anchorItem) return 0
+                const top = anchorItem.mapToItem(content, 0, 0).y
+                return Math.max(8, Math.min(top, content.height - height - 8))
             }
         }
 
@@ -388,20 +479,19 @@ ApplicationWindow {
             anchors.fill: parent
             visible: win.helpVisible
             color: "#cc000000"
+            z: 20
             MouseArea { anchors.fill: parent; onClicked: win.helpVisible = false }
 
-            Rectangle {
+            WowFrame {
                 anchors.centerIn: parent
-                width: 340
-                height: helpColumn.implicitHeight + 40
-                color: "#1c1c20"
-                radius: theme.radius
+                width: 360
+                height: helpColumn.implicitHeight + 64
+                title: qsTr("Keyboard shortcuts")
                 ColumnLayout {
                     id: helpColumn
-                    anchors.fill: parent
-                    anchors.margins: 20
+                    anchors.left: parent.left
+                    anchors.right: parent.right
                     spacing: 10
-                    Label { text: qsTr("Keyboard shortcuts"); font.bold: true; font.pixelSize: 16 }
                     Repeater {
                         model: [
                             ["Space / R", qsTr("Refresh from Battle.net")],
@@ -412,8 +502,8 @@ ApplicationWindow {
                         delegate: RowLayout {
                             required property var modelData
                             Layout.fillWidth: true
-                            Label { text: modelData[0]; color: theme.accent; Layout.preferredWidth: 90 }
-                            Label { text: modelData[1]; Layout.fillWidth: true }
+                            Text { text: modelData[0]; color: wow.gold; font.bold: true; Layout.preferredWidth: 100 }
+                            Text { text: modelData[1]; color: wow.text; Layout.fillWidth: true }
                         }
                     }
                 }

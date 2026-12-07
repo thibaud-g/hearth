@@ -1,7 +1,9 @@
 # Hearth
 
-Keep an eye on your WoW: Forever character from the Omarchy desktop: level and
-XP to the next level, equipped gear in its quality colors, and professions.
+Keep an eye on your WoW: Forever character from the Omarchy desktop, in a
+character sheet styled after the game: gear around the character's render,
+in-game style item tooltips on hover, professions as skill bars, and the
+experience bar along the bottom. Gold trim replaces the Omarchy accent here.
 
 Data comes from the Battle.net API (`profile-forever-<region>` namespace).
 Blizzard updates a character when you log out, and lists it from level 10.

@@ -71,6 +71,33 @@ private slots:
         QCOMPARE(professions[1].toMap().value("primary").toBool(), false);
     }
 
+    void buildsItemTooltips()
+    {
+        const QJsonObject item = QJsonDocument::fromJson(R"json({
+          "binding": {"name": "Binds when picked up"}, "inventory_type": {"name": "Two-Hand"},
+          "item_subclass": {"name": "Mace"},
+          "weapon": {"damage": {"display_string": "73 - 110 Damage"}, "attack_speed": {"display_string": "Speed 3.30"},
+                     "dps": {"display_string": "(27.7 damage per second)"}},
+          "stats": [{"is_equip_bonus": true, "display": {"display_string": "+32 Attack Power", "color": {"r": 0, "g": 255, "b": 0}}},
+                    {"display": {"display_string": "+5 Strength", "color": {"r": 255, "g": 255, "b": 255}}}],
+          "enchantments": [{"display_string": "Windfury 1"}],
+          "requirements": {"level": {"value": 40, "display_string": "Requires Level 40"}},
+          "description": "Heavy."
+        })json").object();
+        const QVariantList lines = Character::tooltipLines(item, 31);
+        auto at = [&](int i) { return lines.at(i).toMap(); };
+        QCOMPARE(at(0).value("left").toString(), QString("Binds when picked up"));
+        QCOMPARE(at(1).value("right").toString(), QString("Mace"));
+        QCOMPARE(at(2).value("right").toString(), QString("Speed 3.30"));
+        // Base stats come before enchants, equip bonuses after the requirements.
+        QCOMPARE(at(4).value("left").toString(), QString("+5 Strength"));
+        QCOMPARE(at(5).value("color").toString(), QString("#1eff00"));
+        QCOMPARE(at(6).value("color").toString(), QString("#ff2020"));
+        QCOMPARE(at(7).value("left").toString(), QString("+32 Attack Power"));
+        QCOMPARE(at(7).value("color").toString(), QString("#00ff00"));
+        QCOMPARE(lines.last().toMap().value("left").toString(), QString("\"Heavy.\""));
+    }
+
     void listsItemIdsOnce()
     {
         QCOMPARE(Character::itemIds(json(equipmentJson)), (QList<int>{7, 9}));

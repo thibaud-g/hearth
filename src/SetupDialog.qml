@@ -15,7 +15,7 @@ Popup {
     width: Math.min(480, parent.width - 40)
     padding: 24
     closePolicy: firstRun ? Popup.NoAutoClose : Popup.CloseOnEscape
-    Material.roundedScale: theme.radius
+    Material.roundedScale: Material.ExtraSmallScale
 
     property bool firstRun: false
     readonly property var regionNames: ({ "eu": qsTr("Europe"), "us": qsTr("Americas"), "kr": qsTr("Korea"), "tw": qsTr("Taiwan") })
@@ -48,19 +48,19 @@ Popup {
 
     Overlay.modal: Rectangle { color: "#d0000000" }
 
-    background: Rectangle {
-        color: "#1c1c20"
-        radius: theme.radius
-        border.color: "#2a2a30"
-    }
+    background: WowFrame {}
 
     contentItem: ColumnLayout {
         spacing: 12
 
-        Label {
+        Text {
             text: dialog.firstRun ? qsTr("Welcome to Hearth") : qsTr("Change character")
-            font.pixelSize: 20
+            color: wow.gold
+            font.family: wow.display
+            font.pixelSize: 22
             font.bold: true
+            style: Text.Outline
+            styleColor: "#000000"
         }
         Label {
             Layout.fillWidth: true
@@ -142,7 +142,7 @@ Popup {
                 wrapMode: Text.Wrap
                 opacity: 0.7
                 textFormat: Text.StyledText
-                linkColor: theme.accent
+                linkColor: wow.gold
                 text: qsTr("Create a free client at <a href=\"https://develop.battle.net/access/clients\">develop.battle.net</a> and paste its ID and secret here. They stay on this computer.")
                 onLinkActivated: link => Qt.openUrlExternally(link)
                 HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
@@ -168,7 +168,7 @@ Popup {
             Layout.fillWidth: true
             visible: backend.setupError !== ""
             wrapMode: Text.Wrap
-            color: "#ffb4ab"
+            color: wow.danger
             text: backend.setupError
         }
 
@@ -189,24 +189,22 @@ Popup {
             }
             Item { Layout.fillWidth: true }
             Button {
+                id: cancelButton
                 visible: !dialog.firstRun
                 flat: true
                 text: qsTr("Cancel")
                 onClicked: dialog.close()
-            }
-            Button {
-                objectName: "saveButton"
-                highlighted: true
-                Material.foreground: theme.accentForeground
-                // A flat fill of our own; Material's raised button draws a shadow that
-                // does not render everywhere.
-                background: Rectangle {
-                    implicitWidth: 88
-                    implicitHeight: 40
-                    radius: Math.min(4, theme.radius)
-                    color: theme.accent
-                    opacity: parent.enabled ? (parent.down ? 0.8 : 1) : 0.3
+                contentItem: Text {
+                    text: cancelButton.text
+                    color: cancelButton.hovered ? wow.gold : wow.text
+                    font.family: wow.serif
+                    font.pixelSize: 14
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
                 }
+            }
+            WowButton {
+                objectName: "saveButton"
                 enabled: !backend.checking && nameField.text.trim() !== "" && surnameField.text.trim() !== ""
                 text: dialog.firstRun ? qsTr("Start") : qsTr("Save")
                 onClicked: dialog.save()
