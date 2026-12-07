@@ -21,7 +21,7 @@ QString classColor(const QString &className);
 QString qualityColor(const QString &qualityType);
 
 // Everything the window binds to: name, surname, level, experience,
-// experienceToLevel, race, className, faction, avatar, portrait,
+// experienceToLevel, race, className, classColor, faction, ruleset, avatar, portrait,
 // lastLogin (QDateTime), equipment (list), professions (list).
 QVariantMap summarize(const QJsonObject &profile, const QJsonObject &equipment,
                       const QJsonObject &professions, const QJsonObject &media,

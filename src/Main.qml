@@ -22,10 +22,29 @@ ApplicationWindow {
     readonly property bool hasCharacter: c.name !== undefined && c.name !== ""
     readonly property int smallRadius: Math.min(4, theme.radius)
 
-    Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; onActivated: win.helpVisible = !win.helpVisible }
+    // Single-key shortcuts are off while the setup window is open, so typing
+    // a name with a Q or an R in it does not quit or refresh.
+    readonly property bool keysFree: !setup.visible
+    Shortcut { sequence: "?"; context: Qt.ApplicationShortcut; enabled: win.keysFree; onActivated: win.helpVisible = !win.helpVisible }
     Shortcut { sequence: "Esc"; context: Qt.ApplicationShortcut; enabled: win.helpVisible; onActivated: win.helpVisible = false }
-    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; onActivated: Qt.quit() }
-    Shortcut { sequences: ["Space", "R"]; context: Qt.ApplicationShortcut; onActivated: backend.refresh() }
+    Shortcut { sequence: "Q"; context: Qt.ApplicationShortcut; enabled: win.keysFree; onActivated: Qt.quit() }
+    Shortcut { sequences: ["Space", "R"]; context: Qt.ApplicationShortcut; enabled: win.keysFree; onActivated: backend.refresh() }
+    Shortcut { sequences: ["C", "Ctrl+,"]; context: Qt.ApplicationShortcut; enabled: win.keysFree && backend.configured; onActivated: win.changeCharacter() }
+
+    function changeCharacter() {
+        win.helpVisible = false
+        setup.firstRun = false
+        setup.open()
+    }
+
+    SetupDialog { id: setup }
+
+    Component.onCompleted: {
+        if (!backend.configured) {
+            setup.firstRun = true
+            setup.open()
+        }
+    }
 
     function formatNumber(n) { return Number(n).toLocaleString(Qt.locale(), 'f', 0) }
 
@@ -78,16 +97,36 @@ ApplicationWindow {
                 }
                 BusyIndicator { running: backend.loading; visible: running; implicitWidth: 28; implicitHeight: 28 }
                 Button {
-                    text: qsTr("Refresh")
-                    enabled: !backend.loading
+                    id: menuButton
+                    text: "☰"
                     flat: true
-                    onClicked: backend.refresh()
+                    font.pixelSize: 18
+                    implicitWidth: 44
+                    onClicked: mainMenu.open()
+
+                    Menu {
+                        id: mainMenu
+                        objectName: "mainMenu"
+                        y: menuButton.height
+                        x: menuButton.width - width
+                        background: Rectangle {
+                            implicitWidth: 220
+                            color: "#1c1c20"
+                            border.color: "#2a2a30"
+                            radius: Math.min(4, theme.radius)
+                        }
+                        MenuItem { text: qsTr("Change character…"); enabled: backend.configured; onTriggered: win.changeCharacter() }
+                        MenuItem { text: qsTr("Refresh"); enabled: backend.configured && !backend.loading; onTriggered: backend.refresh() }
+                        MenuSeparator {}
+                        MenuItem { text: qsTr("Keyboard shortcuts"); onTriggered: win.helpVisible = true }
+                        MenuItem { text: qsTr("Quit"); onTriggered: Qt.quit() }
+                    }
                 }
             }
 
             Rectangle {
                 Layout.fillWidth: true
-                visible: backend.error !== ""
+                visible: backend.error !== "" && backend.configured
                 color: "#3a1d1d"
                 radius: win.smallRadius
                 implicitHeight: errorText.implicitHeight + 20
@@ -104,7 +143,7 @@ ApplicationWindow {
             Label {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                visible: !win.hasCharacter && backend.error === ""
+                visible: !win.hasCharacter && backend.error === "" && backend.configured
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 opacity: 0.6
@@ -169,7 +208,7 @@ ApplicationWindow {
                                     color: c.classColor || Material.foreground
                                 }
                                 Label {
-                                    text: c.faction || ""
+                                    text: [c.ruleset, c.faction].filter(x => !!x).join(" · ")
                                     opacity: 0.6
                                 }
                             }
@@ -353,7 +392,7 @@ ApplicationWindow {
 
             Rectangle {
                 anchors.centerIn: parent
-                width: 320
+                width: 340
                 height: helpColumn.implicitHeight + 40
                 color: "#1c1c20"
                 radius: theme.radius
@@ -366,6 +405,7 @@ ApplicationWindow {
                     Repeater {
                         model: [
                             ["Space / R", qsTr("Refresh from Battle.net")],
+                            ["C", qsTr("Change character")],
                             ["?", qsTr("Show or hide this help")],
                             ["Q", qsTr("Quit")],
                         ]

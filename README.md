@@ -10,26 +10,26 @@ Hearth refreshes every ten minutes and keeps the last answer in
 
 ## Setup
 
-1. Create an API client at https://develop.battle.net (API Access).
-2. `~/.config/wow-companion/credentials.env` (keep it `chmod 600`):
+On first start Hearth asks for:
 
-   ```
-   BNET_CLIENT_ID=...
-   BNET_CLIENT_SECRET=...
-   ```
+- the character's **name and surname**, its **ruleset** (Normal, PvP,
+  Roleplay, Roleplay PvP) and **region**;
+- a Battle.net **client ID and secret**: create a free client at
+  https://develop.battle.net/access/clients.
 
-3. `~/.config/wow-companion/hearth.conf`:
+It checks both with Battle.net before saving, and tells you if the character
+plays on a different ruleset. Change them any time from the ☰ menu
+(**Change character…**) or with `C`.
 
-   ```
-   CHARACTER=name-surname
-   REGION=eu
-   ```
+Settings are stored in `~/.config/hearth/`: `hearth.conf` for the character
+and `credentials.env` (readable only by you) for the API keys.
 
 ## Shortcuts
 
 | Key | Action |
 |---|---|
 | Space / R | Refresh from Battle.net |
+| C | Change character |
 | ? | Show or hide the shortcuts |
 | Q | Quit |
 

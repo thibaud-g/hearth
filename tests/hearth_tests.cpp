@@ -13,7 +13,8 @@
 
 static const char *profileJson = R"({
   "name": "Thrall", "level": 31, "experience": 11195, "last_login_timestamp": 1796678350000,
-  "race": {"name": "Orc"}, "character_class": {"name": "Shaman"}, "faction": {"name": "Horde"}
+  "race": {"name": "Orc"}, "character_class": {"name": "Shaman"}, "faction": {"name": "Horde"},
+  "surname": "Doomhammer", "ruleset": {"name": "PvP", "id": 1}
 })";
 static const char *equipmentJson = R"({"equipped_items": [
   {"item": {"id": 7}, "slot": {"name": "Head"}, "name": "Test Hood", "quality": {"type": "RARE", "name": "Rare"},
@@ -79,21 +80,78 @@ private slots:
     {
         QTemporaryDir dir;
         write(dir.path() + "/credentials.env", "# keys\nBNET_CLIENT_ID=abc\nBNET_CLIENT_SECRET=\"def\"\n");
-        write(dir.path() + "/hearth.conf", "CHARACTER=Orc Chamane\nREGION=US\n");
+        write(dir.path() + "/hearth.conf", "NAME=Orc\nSURNAME= Chamane\nREGION=US\nRULESET=PvP\n");
         const Config config = Config::load(dir.path());
         QCOMPARE(config.clientId, QString("abc"));
         QCOMPARE(config.clientSecret, QString("def"));
-        QCOMPARE(config.character, QString("orc-chamane"));
+        QCOMPARE(config.characterSlug(), QString("orc-chamane"));
         QCOMPARE(config.region, QString("us"));
-        QVERIFY(config.problem().isEmpty());
+        QCOMPARE(config.ruleset, QString("PvP"));
+        QVERIFY(config.isComplete());
     }
 
     void reportsMissingConfig()
     {
         QTemporaryDir dir;
-        QVERIFY(Config::load(dir.path()).problem().contains("credentials.env"));
+        QVERIFY(Config::load(dir.path()).problem().contains("API keys"));
         write(dir.path() + "/credentials.env", "BNET_CLIENT_ID=a\nBNET_CLIENT_SECRET=b\n");
-        QVERIFY(Config::load(dir.path()).problem().contains("hearth.conf"));
+        QVERIFY(!Config::load(dir.path()).isComplete());
+    }
+
+    void savesConfigPrivately()
+    {
+        QTemporaryDir dir;
+        Config config;
+        config.clientId = "id";
+        config.clientSecret = "secret";
+        config.name = "Gin";
+        config.surname = "Mccoy";
+        config.region = "eu";
+        config.ruleset = "Roleplay PvP";
+        QVERIFY(config.save(dir.path() + "/hearth"));
+
+        const Config loaded = Config::load(dir.path() + "/hearth");
+        QCOMPARE(loaded.clientSecret, QString("secret"));
+        QCOMPARE(loaded.ruleset, QString("Roleplay PvP"));
+        QCOMPARE(loaded.characterSlug(), QString("gin-mccoy"));
+        const auto permissions = QFile::permissions(dir.path() + "/hearth/credentials.env");
+        QVERIFY(permissions & QFile::ReadOwner);
+        QVERIFY(!(permissions & (QFile::ReadGroup | QFile::ReadOther)));
+    }
+
+    void slugKeepsAccents()
+    {
+        Config config;
+        config.name = "Dür";
+        config.surname = "Nibali";
+        QCOMPARE(config.characterSlug(), QString("dür-nibali"));
+    }
+
+    void checksRuleset()
+    {
+        QVERIFY(Backend::rulesetMismatch(json(profileJson), "PvP").isEmpty());
+        QVERIFY(Backend::rulesetMismatch(json(profileJson), "pvp").isEmpty());
+        QVERIFY(Backend::rulesetMismatch(json(profileJson), "").isEmpty());
+        QVERIFY(Backend::rulesetMismatch(json(profileJson), "Normal").contains("plays on PvP, not Normal"));
+    }
+
+    void firstStartIsUnconfigured()
+    {
+        QTemporaryDir config, cache;
+        Backend backend(config.path(), cache.path());
+        QVERIFY(!backend.configured());
+        QVERIFY(!backend.loadCache());
+    }
+
+    void setupRejectsMissingFields()
+    {
+        QTemporaryDir config, cache;
+        Backend backend(config.path(), cache.path());
+        backend.applySettings("Orc", "", "eu", "PvP", "id", "secret");
+        QVERIFY(backend.setupError().contains("surname"));
+        backend.applySettings("Orc", "Chamane", "eu", "PvP", "", "");
+        QVERIFY(backend.setupError().contains("client ID"));
+        QVERIFY(!backend.checking());
     }
 
     void backendShowsConfigProblem()
@@ -101,14 +159,15 @@ private slots:
         QTemporaryDir config, cache;
         Backend backend(config.path(), cache.path());
         backend.refresh();
-        QVERIFY(backend.error().contains("credentials.env"));
+        QVERIFY(backend.error().contains("API keys"));
         QVERIFY(!backend.loading());
     }
 
     void backendLoadsCache()
     {
         QTemporaryDir config, cache;
-        write(config.path() + "/hearth.conf", "CHARACTER=thrall-doomhammer\n");
+        write(config.path() + "/credentials.env", "BNET_CLIENT_ID=a\nBNET_CLIENT_SECRET=b\n");
+        write(config.path() + "/hearth.conf", "NAME=Thrall\nSURNAME=Doomhammer\n");
         const QJsonObject root{{"profile", json(profileJson)}, {"equipment", json(equipmentJson)},
                                {"professions", json(professionsJson)}, {"media", json(mediaJson)},
                                {"icons", QJsonObject{{"7", "https://example.test/7.jpg"}}},
@@ -118,6 +177,7 @@ private slots:
         Backend backend(config.path(), cache.path());
         QVERIFY(backend.loadCache());
         QCOMPARE(backend.character().value("name").toString(), QString("Thrall"));
+        QCOMPARE(backend.character().value("ruleset").toString(), QString("PvP"));
         QVERIFY(backend.updated().isValid());
     }
 

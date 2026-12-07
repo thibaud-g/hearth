@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFile>
 #include <QRegularExpression>
+#include <QSaveFile>
 
 QHash<QString, QString> Config::readKeyValues(const QString &path) {
     QHash<QString, QString> values;
@@ -26,14 +27,24 @@ QHash<QString, QString> Config::readKeyValues(const QString &path) {
     return values;
 }
 
-QString Config::slug(const QString &character) {
-    QString s = character.trimmed().toLower();
-    s.replace(QRegularExpression("[\\s_]+"), "-");
-    return s;
+QString Config::defaultDirectory() {
+    return QDir::homePath() + "/.config/hearth";
 }
 
-QString Config::defaultDirectory() {
-    return QDir::homePath() + "/.config/wow-companion";
+const QStringList &Config::regions() {
+    static const QStringList list{"eu", "us", "kr", "tw"};
+    return list;
+}
+
+const QStringList &Config::rulesets() {
+    static const QStringList list{"Normal", "PvP", "Roleplay", "Roleplay PvP"};
+    return list;
+}
+
+QString Config::characterSlug() const {
+    QString slug = (name.trimmed() + "-" + surname.trimmed()).toLower();
+    slug.replace(QRegularExpression("\\s+"), "-");
+    return slug;
 }
 
 Config Config::load(const QString &directory) {
@@ -42,22 +53,49 @@ Config Config::load(const QString &directory) {
     const auto settings = readKeyValues(directory + "/hearth.conf");
     config.clientId = credentials.value("BNET_CLIENT_ID");
     config.clientSecret = credentials.value("BNET_CLIENT_SECRET");
-    config.character = slug(settings.value("CHARACTER"));
+    config.name = settings.value("NAME");
+    config.surname = settings.value("SURNAME");
+    config.ruleset = settings.value("RULESET");
     const QString region = settings.value("REGION").trimmed().toLower();
     if (!region.isEmpty())
         config.region = region;
     return config;
 }
 
+static bool writeFile(const QString &path, const QByteArray &contents, QFileDevice::Permissions permissions,
+                      QString *error) {
+    // Written beside the target and renamed, so a crash never leaves half a file.
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly) || file.write(contents) != contents.size()
+        || !file.setPermissions(permissions) || !file.commit()) {
+        if (error)
+            *error = QCoreApplication::translate("Config", "Could not write %1: %2").arg(path, file.errorString());
+        return false;
+    }
+    return true;
+}
+
+bool Config::save(const QString &directory, QString *error) const {
+    if (!QDir().mkpath(directory)) {
+        if (error)
+            *error = QCoreApplication::translate("Config", "Could not create %1").arg(directory);
+        return false;
+    }
+    QFile::setPermissions(directory, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    const QByteArray credentials = "BNET_CLIENT_ID=" + clientId.toUtf8() + "\nBNET_CLIENT_SECRET=" + clientSecret.toUtf8() + "\n";
+    const QByteArray settings = "NAME=" + name.trimmed().toUtf8() + "\nSURNAME=" + surname.trimmed().toUtf8()
+                              + "\nREGION=" + region.toUtf8() + "\nRULESET=" + ruleset.toUtf8() + "\n";
+    return writeFile(directory + "/credentials.env", credentials, QFile::ReadOwner | QFile::WriteOwner, error)
+        && writeFile(directory + "/hearth.conf", settings,
+                     QFile::ReadOwner | QFile::WriteOwner | QFile::ReadGroup | QFile::ReadOther, error);
+}
+
 QString Config::problem() const {
     if (clientId.isEmpty() || clientSecret.isEmpty())
-        return QCoreApplication::translate("Config", "Add BNET_CLIENT_ID and BNET_CLIENT_SECRET to %1")
-            .arg(defaultDirectory() + "/credentials.env");
-    if (character.isEmpty())
-        return QCoreApplication::translate("Config", "Add CHARACTER=name-surname to %1")
-            .arg(defaultDirectory() + "/hearth.conf");
-    static const QStringList regions{"eu", "us", "kr", "tw"};
-    if (!regions.contains(region))
-        return QCoreApplication::translate("Config", "REGION must be eu, us, kr or tw");
+        return QCoreApplication::translate("Config", "Battle.net API keys are missing.");
+    if (name.trimmed().isEmpty() || surname.trimmed().isEmpty())
+        return QCoreApplication::translate("Config", "Choose a character.");
+    if (!regions().contains(region))
+        return QCoreApplication::translate("Config", "Unknown region \"%1\".").arg(region);
     return {};
 }
