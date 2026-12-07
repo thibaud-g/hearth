@@ -1,0 +1,169 @@
+#include <QDir>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include "backend.h"
+#include "character.h"
+#include "config.h"
+#include "theme.h"
+#include "translator.h"
+
+static const char *profileJson = R"({
+  "name": "Thrall", "level": 31, "experience": 11195, "last_login_timestamp": 1796678350000,
+  "race": {"name": "Orc"}, "character_class": {"name": "Shaman"}, "faction": {"name": "Horde"}
+})";
+static const char *equipmentJson = R"({"equipped_items": [
+  {"item": {"id": 7}, "slot": {"name": "Head"}, "name": "Test Hood", "quality": {"type": "RARE", "name": "Rare"},
+   "item_subclass": {"name": "Leather"}, "armor": {"value": 40}},
+  {"item": {"id": 9}, "slot": {"name": "Neck"}, "name": "Test Charm", "quality": {"type": "UNCOMMON", "name": "Uncommon"},
+   "item_subclass": {"name": "Miscellaneous"}}
+]})";
+static const char *professionsJson = R"({
+  "primaries": [{"profession": {"name": "Skinning"}, "tiers": [{"skill_points": 150, "max_skill_points": 150}]}],
+  "secondaries": [{"profession": {"name": "Cooking"}, "tiers": [{"skill_points": 1, "max_skill_points": 75}]}]
+})";
+static const char *mediaJson = R"({"character": {"surname": "Doomhammer"},
+  "assets": [{"key": "avatar", "value": "https://example.test/a.jpg"}, {"key": "main-raw", "value": "https://example.test/m.png"}]})";
+
+static QJsonObject json(const char *text) { return QJsonDocument::fromJson(text).object(); }
+
+class HearthTests : public QObject {
+    Q_OBJECT
+
+private slots:
+    void experienceTableMatchesClassic()
+    {
+        QCOMPARE(Character::experienceForLevel(1), 400);
+        QCOMPARE(Character::experienceForLevel(30), 47400);
+        QCOMPARE(Character::experienceForLevel(59), 171600);
+        QCOMPARE(Character::experienceForLevel(60), 0);
+        QCOMPARE(Character::experienceForLevel(0), 0);
+    }
+
+    void summarizesCharacter()
+    {
+        const QVariantMap c = Character::summarize(json(profileJson), json(equipmentJson), json(professionsJson),
+                                                   json(mediaJson), {{7, "https://example.test/7.jpg"}});
+        QCOMPARE(c.value("name").toString(), QString("Thrall"));
+        QCOMPARE(c.value("surname").toString(), QString("Doomhammer"));
+        QCOMPARE(c.value("level").toInt(), 31);
+        QCOMPARE(c.value("experienceToLevel").toInt(), 50800);
+        QCOMPARE(c.value("classColor").toString(), QString("#0070dd"));
+        QCOMPARE(c.value("avatar").toString(), QString("https://example.test/a.jpg"));
+        QVERIFY(c.value("lastLogin").toDateTime().isValid());
+
+        const QVariantList gear = c.value("equipment").toList();
+        QCOMPARE(gear.size(), 2);
+        QCOMPARE(gear[0].toMap().value("color").toString(), QString("#0070dd"));
+        QCOMPARE(gear[0].toMap().value("icon").toString(), QString("https://example.test/7.jpg"));
+        QCOMPARE(gear[0].toMap().value("armor").toInt(), 40);
+        QCOMPARE(gear[1].toMap().value("kind").toString(), QString());
+        QCOMPARE(gear[1].toMap().value("icon").toString(), QString());
+
+        const QVariantList professions = c.value("professions").toList();
+        QCOMPARE(professions.size(), 2);
+        QCOMPARE(professions[0].toMap().value("skill").toInt(), 150);
+        QCOMPARE(professions[1].toMap().value("max").toInt(), 75);
+        QCOMPARE(professions[1].toMap().value("primary").toBool(), false);
+    }
+
+    void listsItemIdsOnce()
+    {
+        QCOMPARE(Character::itemIds(json(equipmentJson)), (QList<int>{7, 9}));
+    }
+
+    void readsConfig()
+    {
+        QTemporaryDir dir;
+        write(dir.path() + "/credentials.env", "# keys\nBNET_CLIENT_ID=abc\nBNET_CLIENT_SECRET=\"def\"\n");
+        write(dir.path() + "/hearth.conf", "CHARACTER=Orc Chamane\nREGION=US\n");
+        const Config config = Config::load(dir.path());
+        QCOMPARE(config.clientId, QString("abc"));
+        QCOMPARE(config.clientSecret, QString("def"));
+        QCOMPARE(config.character, QString("orc-chamane"));
+        QCOMPARE(config.region, QString("us"));
+        QVERIFY(config.problem().isEmpty());
+    }
+
+    void reportsMissingConfig()
+    {
+        QTemporaryDir dir;
+        QVERIFY(Config::load(dir.path()).problem().contains("credentials.env"));
+        write(dir.path() + "/credentials.env", "BNET_CLIENT_ID=a\nBNET_CLIENT_SECRET=b\n");
+        QVERIFY(Config::load(dir.path()).problem().contains("hearth.conf"));
+    }
+
+    void backendShowsConfigProblem()
+    {
+        QTemporaryDir config, cache;
+        Backend backend(config.path(), cache.path());
+        backend.refresh();
+        QVERIFY(backend.error().contains("credentials.env"));
+        QVERIFY(!backend.loading());
+    }
+
+    void backendLoadsCache()
+    {
+        QTemporaryDir config, cache;
+        write(config.path() + "/hearth.conf", "CHARACTER=thrall-doomhammer\n");
+        const QJsonObject root{{"profile", json(profileJson)}, {"equipment", json(equipmentJson)},
+                               {"professions", json(professionsJson)}, {"media", json(mediaJson)},
+                               {"icons", QJsonObject{{"7", "https://example.test/7.jpg"}}},
+                               {"updated", "2026-12-07T20:00:00"}};
+        write(cache.path() + "/thrall-doomhammer.json", QJsonDocument(root).toJson());
+
+        Backend backend(config.path(), cache.path());
+        QVERIFY(backend.loadCache());
+        QCOMPARE(backend.character().value("name").toString(), QString("Thrall"));
+        QVERIFY(backend.updated().isValid());
+    }
+
+    void themeFallsBack()
+    {
+        QTemporaryDir dir;
+        Theme theme(dir.path());
+        QCOMPARE(theme.accent(), QString("#FFD60A"));
+        QCOMPARE(theme.accentForeground(), QString("black"));
+    }
+
+    void themeReadsAccent()
+    {
+        QTemporaryDir dir;
+        QDir(dir.path()).mkpath("theme");
+        write(dir.path() + "/theme/colors.toml", "accent = \"#112233\"\n");
+        Theme theme(dir.path());
+        QCOMPARE(theme.accent(), QString("#112233"));
+        QCOMPARE(theme.accentForeground(), QString("white"));
+    }
+
+    void translatorFallsBackToEnglish()
+    {
+        QTemporaryDir dir;
+        Translator translator(dir.path() + "/language", dir.path());
+        QCOMPARE(translator.language(), QString("en"));
+        QVERIFY(translator.translate("Main", "Refresh").isNull());
+    }
+
+    void translatorPicksPluralForms()
+    {
+        QTemporaryDir dir;
+        write(dir.path() + "/en.json", R"({"%n days ago": {"one": "%n day ago", "other": "%n days ago"}})");
+        Translator translator(dir.path() + "/language", dir.path());
+        QCOMPARE(translator.translate("Main", "%n days ago", nullptr, 1), QString("%n day ago"));
+        QCOMPARE(translator.translate("Main", "%n days ago", nullptr, 3), QString("%n days ago"));
+    }
+
+private:
+    static void write(const QString &path, const QByteArray &contents)
+    {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(contents);
+    }
+};
+
+QTEST_MAIN(HearthTests)
+#include "hearth_tests.moc"

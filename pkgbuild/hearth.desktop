@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Hearth
+Comment=Keep an eye on your WoW: Forever character
+Exec=hearth
+Icon=hearth
+Terminal=false
+Categories=Game;Utility;
+StartupWMClass=hearth
