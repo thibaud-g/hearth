@@ -17,7 +17,9 @@ On first start Hearth asks for:
 - the character's **name and surname**, its **ruleset** (Normal, PvP,
   Roleplay, Roleplay PvP) and **region**;
 - a Battle.net **client ID and secret**: create a free client at
-  https://develop.battle.net/access/clients.
+  https://develop.battle.net/access/clients. **How do I get them?** in the
+  setup window walks through it step by step, and explains where to find
+  existing keys again.
 
 It checks both with Battle.net before saving, and tells you if the character
 plays on a different ruleset. Change them any time from the ☰ menu

@@ -29,10 +29,17 @@ Popup {
         rulesetBox.currentIndex = Math.max(0, backend.rulesets.indexOf(backend.ruleset))
         idField.text = backend.clientId
         secretField.text = ""
+        showSecret.checked = false
         keysSection.expanded = !backend.hasSecret || backend.clientId === ""
         nameField.forceActiveFocus()
     }
     onClosed: backend.cancelCheck()
+
+    ApiKeysGuide {
+        id: keysGuide
+        objectName: "keysGuide"
+        parent: Overlay.overlay
+    }
 
     Connections {
         target: backend
@@ -123,29 +130,43 @@ Popup {
             Layout.topMargin: 6
             spacing: 8
 
-            Button {
-                flat: true
-                padding: 0
-                leftPadding: 0
-                visible: backend.hasSecret
-                text: (keysSection.expanded ? "▾ " : "▸ ") + qsTr("Battle.net API keys")
-                onClicked: keysSection.expanded = !keysSection.expanded
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                // Folds away once the keys work; open while they are missing.
+                Text {
+                    text: (backend.hasSecret ? (keysSection.expanded ? "▾ " : "▸ ") : "") + qsTr("Battle.net API keys")
+                    color: wow.text
+                    font.pixelSize: 14
+                    font.bold: true
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: backend.hasSecret
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: keysSection.expanded = !keysSection.expanded
+                    }
+                }
+                Item { Layout.fillWidth: true }
+                Text {
+                    objectName: "keysHelp"
+                    text: qsTr("How do I get them?")
+                    color: helpHover.hovered ? "#ffe58a" : wow.gold
+                    font.pixelSize: 13
+                    font.underline: true
+                    HoverHandler { id: helpHover; cursorShape: Qt.PointingHandCursor }
+                    TapHandler { onTapped: keysGuide.open() }
+                }
             }
-            Label {
-                visible: !backend.hasSecret
-                text: qsTr("Battle.net API keys")
-                font.bold: true
-            }
-            Label {
+            Text {
                 Layout.fillWidth: true
                 visible: keysSection.expanded
                 wrapMode: Text.Wrap
-                opacity: 0.7
-                textFormat: Text.StyledText
-                linkColor: wow.gold
-                text: qsTr("Create a free client at <a href=\"https://develop.battle.net/access/clients\">develop.battle.net</a> and paste its ID and secret here. They stay on this computer.")
-                onLinkActivated: link => Qt.openUrlExternally(link)
-                HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                color: wow.textDim
+                font.pixelSize: 13
+                text: backend.hasSecret
+                      ? qsTr("Your saved keys are used. Paste new ones here only to replace them.")
+                      : qsTr("Hearth needs a free client ID and secret from Blizzard to read your character. It takes about two minutes.")
             }
             TextField {
                 id: idField
@@ -154,22 +175,46 @@ Popup {
                 placeholderText: qsTr("Client ID")
                 onAccepted: dialog.save()
             }
-            TextField {
-                id: secretField
+            RowLayout {
                 Layout.fillWidth: true
                 visible: keysSection.expanded
-                echoMode: TextInput.Password
-                placeholderText: backend.hasSecret ? qsTr("Client secret (leave empty to keep the saved one)") : qsTr("Client secret")
-                onAccepted: dialog.save()
+                spacing: 8
+                TextField {
+                    id: secretField
+                    Layout.fillWidth: true
+                    echoMode: showSecret.checked ? TextInput.Normal : TextInput.Password
+                    placeholderText: backend.hasSecret ? qsTr("Client secret (leave empty to keep the saved one)") : qsTr("Client secret")
+                    onAccepted: dialog.save()
+                }
+                // Lets the user check a pasted secret before saving it.
+                Button {
+                    id: showSecret
+                    checkable: true
+                    flat: true
+                    implicitWidth: 64
+                    text: checked ? qsTr("Hide") : qsTr("Show")
+                    contentItem: Text {
+                        text: showSecret.text
+                        color: showSecret.hovered ? wow.gold : wow.text
+                        font.pixelSize: 13
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
+                }
             }
         }
 
-        Label {
+        Text {
             Layout.fillWidth: true
             visible: backend.setupError !== ""
             wrapMode: Text.Wrap
             color: wow.danger
-            text: backend.setupError
+            textFormat: Text.StyledText
+            linkColor: wow.gold
+            text: backend.setupError.indexOf("client ID and secret") >= 0
+                  ? backend.setupError + " " + qsTr("<a href=\"guide\">How to find your keys</a>")
+                  : backend.setupError
+            onLinkActivated: keysGuide.open()
         }
 
         RowLayout {

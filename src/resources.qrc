@@ -2,6 +2,7 @@
     <qresource prefix="/">
         <file alias="Main.qml">Main.qml</file>
         <file alias="SetupDialog.qml">SetupDialog.qml</file>
+        <file alias="ApiKeysGuide.qml">ApiKeysGuide.qml</file>
         <file alias="WowStyle.qml">WowStyle.qml</file>
         <file alias="WowFrame.qml">WowFrame.qml</file>
         <file alias="WowBar.qml">WowBar.qml</file>
